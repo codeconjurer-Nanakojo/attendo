@@ -11,7 +11,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { doc, getDoc, setDoc, serverTimestamp, collection } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, BookUser, LogIn } from "lucide-react";
+import { Loader2, BookUser, LogIn, Bluetooth, BluetoothConnected, BluetoothSearching } from "lucide-react";
 
 // Schemas
 const profileSchema = z.object({
@@ -163,7 +163,57 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
 
   const { isSubmitting } = form.formState;
 
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isVerified, setIsVerified] = useState(false);
+
+  const handleBluetoothVerify = async () => {
+    if (!("bluetooth" in navigator)) {
+      toast({
+        variant: "destructive",
+        title: "Bluetooth Not Supported",
+        description: "Your browser does not support the Web Bluetooth API.",
+      });
+      return;
+    }
+    setIsVerifying(true);
+    try {
+      // In a real app, the service UUID would be a standard one,
+      // and the lecturer's device would act as a BLE peripheral.
+      // Since web apps can only be a central, we scan for a common device
+      // like a heart rate monitor to simulate finding the lecturer's "beacon".
+      await navigator.bluetooth.requestDevice({
+        filters: [{ services: ["heart_rate"] }],
+        optionalServices: [],
+      });
+      toast({
+        title: "Verified!",
+        description: "You are in range. You can now submit your attendance.",
+      });
+      setIsVerified(true);
+    } catch (error) {
+      console.error("Bluetooth verification failed:", error);
+      toast({
+        variant: "destructive",
+        title: "Verification Failed",
+        description: "Could not find the lecturer's device. Please try again.",
+      });
+      setIsVerified(false);
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+
   const onSubmit: SubmitHandler<SessionValues> = async (data) => {
+    if (!isVerified) {
+      toast({
+        variant: "destructive",
+        title: "Not Verified",
+        description: "Please verify your location using Bluetooth before submitting.",
+      });
+      return;
+    }
+
     try {
       const sessionRef = doc(db, "sessions", data.sessionId);
       const sessionSnap = await getDoc(sessionRef);
@@ -188,6 +238,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
         description: `Welcome, ${profile.name}. Your attendance has been recorded.`,
       });
       form.reset();
+      setIsVerified(false);
 
     } catch (error) {
       console.error("Error submitting attendance:", error);
@@ -207,7 +258,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
           Welcome back, <span className="font-semibold">{profile.name}</span>! Enter the session ID provided by your lecturer.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <FormField
@@ -223,7 +274,23 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
                 </FormItem>
               )}
             />
-            <Button type="submit" disabled={isSubmitting} className="w-full">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleBluetoothVerify}
+              disabled={isVerifying}
+              className="w-full"
+            >
+              {isVerifying ? (
+                <BluetoothSearching className="mr-2 h-4 w-4 animate-pulse" />
+              ) : isVerified ? (
+                <BluetoothConnected className="mr-2 h-4 w-4 text-green-500" />
+              ) : (
+                <Bluetooth className="mr-2 h-4 w-4" />
+              )}
+              {isVerified ? "Verified" : "Verify with Bluetooth"}
+            </Button>
+            <Button type="submit" disabled={isSubmitting || !isVerified} className="w-full">
               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Submit Attendance
             </Button>
