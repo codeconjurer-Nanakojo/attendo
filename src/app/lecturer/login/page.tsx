@@ -3,8 +3,7 @@
 import { useAuth } from "@/app/providers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { auth } from "@/lib/firebase";
-import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { auth, GoogleAuthProvider, signInWithPopup } from "@/lib/firebase";
 import { Loader2, LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";

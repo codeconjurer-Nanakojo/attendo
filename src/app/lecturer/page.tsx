@@ -3,15 +3,14 @@
 import { useAuth } from "@/app/providers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { db } from "@/lib/firebase";
+import { db, auth, signOut } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { collection, addDoc, serverTimestamp, query, where, getDocs, orderBy } from "firebase/firestore";
 import { PlusCircle, Loader2, LogOut, ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
 import { format } from "date-fns";
-import { signOut } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+
 
 interface Session {
   id: string;
