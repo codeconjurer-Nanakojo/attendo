@@ -33,17 +33,12 @@ export default function LecturerLoginPage() {
     defaultValues: { email: "", password: "" },
   });
 
-  useEffect(() => {
-    if (user) {
-      router.push("/lecturer");
-    }
-  }, [user, router]);
-
   const handleGoogleLogin = async () => {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
       toast({ title: "Login Successful", description: "Welcome back!" });
+      // The redirect is handled by the AuthProvider now
     } catch (error) {
       console.error("Google login failed:", error);
       toast({
@@ -58,6 +53,7 @@ export default function LecturerLoginPage() {
     try {
       await signInWithEmailAndPassword(auth, data.email, data.password);
       toast({ title: "Login Successful", description: "Welcome back!" });
+      // The redirect is handled by the AuthProvider now
     } catch (error) {
        console.error("Email login failed:", error);
        toast({
@@ -68,6 +64,8 @@ export default function LecturerLoginPage() {
     }
   }
 
+  // AuthProvider handles redirects and loading state, so we just show the loader
+  // while loading is true, or if the user object is present (which means a redirect is imminent).
   if (loading || user) {
     return (
       <div className="flex min-h-screen items-center justify-center">

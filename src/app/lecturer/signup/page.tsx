@@ -7,7 +7,6 @@ import { auth, createUserWithEmailAndPassword } from "@/lib/firebase";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
-import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -25,24 +24,18 @@ type SignupValues = z.infer<typeof signupSchema>;
 
 export default function LecturerSignupPage() {
   const { loading, user } = useAuth();
-  const router = useRouter();
   const { toast } = useToast();
 
   const form = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
     defaultValues: { email: "", password: "" },
   });
-
-  useEffect(() => {
-    if (user) {
-      router.push("/lecturer");
-    }
-  }, [user, router]);
   
   const handleEmailSignup = async (data: SignupValues) => {
     try {
       await createUserWithEmailAndPassword(auth, data.email, data.password);
       toast({ title: "Account Created!", description: "Welcome! You are now logged in." });
+      // The redirect is handled by the AuthProvider now
     } catch (error: any) {
        console.error("Email signup failed:", error);
        let description = "Could not create your account. Please try again.";
@@ -57,6 +50,8 @@ export default function LecturerSignupPage() {
     }
   }
 
+  // AuthProvider handles redirects and loading state, so we just show the loader
+  // while loading is true, or if the user object is present (which means a redirect is imminent).
   if (loading || user) {
     return (
       <div className="flex min-h-screen items-center justify-center">
