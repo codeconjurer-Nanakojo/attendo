@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from 'react';
-import { createContext, useContext, useEffect, useState, useLayoutEffect } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { usePathname, useRouter } from 'next/navigation';
@@ -28,17 +28,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (loading) return;
 
     const isLecturerArea = pathname.startsWith('/lecturer') || pathname.startsWith('/session');
     const isPublicLecturerPage = pathname === '/lecturer/login' || pathname === '/lecturer/signup';
 
-    // If in a protected lecturer area, not logged in, and not on a public page, redirect to login
     if (isLecturerArea && !user && !isPublicLecturerPage) {
       router.push('/lecturer/login');
     }
-    // If on a public lecturer page but already logged in, redirect to dashboard
+    
     if (isPublicLecturerPage && user) {
       router.push('/lecturer');
     }

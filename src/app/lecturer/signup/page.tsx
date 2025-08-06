@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { auth, createUserWithEmailAndPassword } from "@/lib/firebase";
 import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -34,7 +33,6 @@ export default function LecturerSignupPage() {
   const handleEmailSignup = async (data: SignupValues) => {
     try {
       await createUserWithEmailAndPassword(auth, data.email, data.password);
-      toast({ title: "Account Created!", description: "Welcome! You are now logged in." });
       // The redirect is handled by the AuthProvider now
     } catch (error: any) {
        console.error("Email signup failed:", error);
@@ -50,8 +48,8 @@ export default function LecturerSignupPage() {
     }
   }
 
-  // AuthProvider handles redirects and loading state, so we just show the loader
-  // while loading is true, or if the user object is present (which means a redirect is imminent).
+  // AuthProvider handles redirects. While it's working, or if the user is
+  // logged in (and a redirect is imminent), show a loader.
   if (loading || user) {
     return (
       <div className="flex min-h-screen items-center justify-center">

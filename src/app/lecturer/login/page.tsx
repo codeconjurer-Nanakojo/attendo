@@ -4,10 +4,8 @@ import { useAuth } from "@/app/providers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { auth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword } from "@/lib/firebase";
-import { Loader2, LogIn } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -25,7 +23,6 @@ type LoginValues = z.infer<typeof loginSchema>;
 
 export default function LecturerLoginPage() {
   const { loading, user } = useAuth();
-  const router = useRouter();
   const { toast } = useToast();
 
   const form = useForm<LoginValues>({
@@ -37,7 +34,6 @@ export default function LecturerLoginPage() {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      toast({ title: "Login Successful", description: "Welcome back!" });
       // The redirect is handled by the AuthProvider now
     } catch (error) {
       console.error("Google login failed:", error);
@@ -52,7 +48,6 @@ export default function LecturerLoginPage() {
   const handleEmailLogin = async (data: LoginValues) => {
     try {
       await signInWithEmailAndPassword(auth, data.email, data.password);
-      toast({ title: "Login Successful", description: "Welcome back!" });
       // The redirect is handled by the AuthProvider now
     } catch (error) {
        console.error("Email login failed:", error);
@@ -64,8 +59,8 @@ export default function LecturerLoginPage() {
     }
   }
 
-  // AuthProvider handles redirects and loading state, so we just show the loader
-  // while loading is true, or if the user object is present (which means a redirect is imminent).
+  // AuthProvider handles redirects. While it's working, or if the user is
+  // logged in (and a redirect is imminent), show a loader.
   if (loading || user) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -128,8 +123,8 @@ export default function LecturerLoginPage() {
             </div>
           </div>
           
-          <Button onClick={handleGoogleLogin} variant="outline" className="w-full">
-            <LogIn className="mr-2 h-4 w-4" /> Sign in with Google
+          <Button onClick={handleGoogleLogin} variant="outline" className="w-full" disabled={form.formState.isSubmitting}>
+             Sign in with Google
           </Button>
 
           <p className="text-center text-sm text-muted-foreground">
