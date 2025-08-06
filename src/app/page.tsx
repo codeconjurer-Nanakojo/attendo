@@ -161,8 +161,8 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
     defaultValues: { sessionId: "" },
   });
 
-  const { isSubmitting, watch } = form.formState;
-  const sessionId = watch("sessionId");
+  const { isSubmitting } = form.formState;
+  const sessionId = form.watch("sessionId");
 
   const [isVerifying, setIsVerifying] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
