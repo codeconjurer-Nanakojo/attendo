@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { getFirestore, collection, addDoc, serverTimestamp, query, where, getDocs, orderBy, doc, onSnapshot, getDoc, setDoc } from 'firebase/firestore';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
+import { getFirestore, collection, addDoc, serverTimestamp, query, where, getDocs, orderBy, doc, onSnapshot, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBHn6fO68WmEGixrHCfWD4Gfw405HPaSac",
@@ -17,4 +17,4 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-export { app, auth, db, GoogleAuthProvider, signInWithPopup, signOut, collection, addDoc, serverTimestamp, query, where, getDocs, orderBy, doc, onSnapshot, getDoc, setDoc };
+export { app, auth, db, GoogleAuthProvider, signInWithPopup, signOut, collection, addDoc, serverTimestamp, query, where, getDocs, orderBy, doc, onSnapshot, getDoc, setDoc, updateDoc, createUserWithEmailAndPassword, signInWithEmailAndPassword };
