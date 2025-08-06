@@ -7,18 +7,25 @@ import { auth, GoogleAuthProvider, signInWithPopup } from "@/lib/firebase";
 import { Loader2, LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
+import { useEffect } from "react";
 
 export default function LecturerLoginPage() {
   const { loading, user } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
 
+  useEffect(() => {
+    if (user) {
+      router.push("/lecturer");
+    }
+  }, [user, router]);
+
   const handleLogin = async () => {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
       toast({ title: "Login Successful", description: "Welcome back!" });
-      router.push("/lecturer");
+      // The useEffect will handle the redirect
     } catch (error) {
       console.error("Login failed:", error);
       toast({
@@ -29,18 +36,12 @@ export default function LecturerLoginPage() {
     }
   };
 
-  if (loading) {
+  if (loading || user) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
-  }
-
-  // Fallback, already handled by provider
-  if (user) {
-    router.push("/lecturer");
-    return null;
   }
   
   return (
