@@ -14,7 +14,7 @@ import { format } from "date-fns";
 
 interface Session {
   id: string;
-  createdAt: { seconds: number; nanoseconds: number };
+  createdAt: { seconds: number; nanoseconds: number } | null;
   attendeeCount: number;
 }
 
@@ -67,7 +67,7 @@ export default function LecturerDashboard() {
           const attendeesSnapshot = await getDocs(collection(db, `sessions/${doc.id}/attendees`));
           return {
             id: doc.id,
-            createdAt: doc.data().createdAt,
+            ...doc.data(),
             attendeeCount: attendeesSnapshot.size,
           };
         })
@@ -153,9 +153,13 @@ export default function LecturerDashboard() {
                         <p className="text-sm font-medium text-foreground">
                           Session ID: <span className="font-mono text-primary">{session.id}</span>
                         </p>
-                        <p className="text-sm text-muted-foreground">
-                          Created on {format(new Date(session.createdAt.seconds * 1000), "PPP")}
-                        </p>
+                        {session.createdAt ? (
+                          <p className="text-sm text-muted-foreground">
+                            Created on {format(new Date(session.createdAt.seconds * 1000), "PPP")}
+                          </p>
+                        ) : (
+                           <p className="text-sm text-muted-foreground">Creating...</p>
+                        )}
                         <p className="text-sm text-muted-foreground">
                           {session.attendeeCount} attendee(s)
                         </p>
