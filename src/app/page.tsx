@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -8,11 +9,13 @@ import { useForm, type SubmitHandler } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { doc, getDoc, setDoc, serverTimestamp, collection } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp, collection, updateDoc, deleteDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, BookUser, LogIn, Bluetooth, BluetoothConnected, BluetoothSearching } from "lucide-react";
+import { Loader2, BookUser, LogIn, Bluetooth, BluetoothConnected, BluetoothSearching, MapPin, LocateFixed, Ban } from "lucide-react";
 import Link from "next/link";
+import { getDistance } from "geolib";
+
 
 // Schemas
 const profileSchema = z.object({
@@ -30,6 +33,15 @@ type SessionValues = z.infer<typeof sessionSchema>;
 interface StudentProfile {
   name: string;
   studentId: string;
+}
+
+interface SessionData {
+  verificationType: "bluetooth" | "location";
+  bluetoothDeviceName?: string;
+  location?: { latitude: number; longitude: number };
+  locationRadius?: number;
+  startTime?: { seconds: number; nanoseconds: number };
+  endTime?: { seconds: number; nanoseconds: number };
 }
 
 export default function StudentPage() {
@@ -165,140 +177,83 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
   const { isSubmitting } = form.formState;
   const sessionId = form.watch("sessionId");
 
-  const [isVerifying, setIsVerifying] = useState(false);
+  const [sessionData, setSessionData] = useState<SessionData | null>(null);
+  const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
+  
+  const verificationType = useMemo(() => sessionData?.verificationType, [sessionData]);
 
-  const handleBluetoothVerify = async () => {
-    if (!sessionId) {
-      toast({
-        variant: "destructive",
-        title: "Session ID Required",
-        description: "Please enter a Session ID before verifying.",
-      });
-      return;
-    }
-
-    if (!("bluetooth" in navigator)) {
-      toast({
-        variant: "destructive",
-        title: "Bluetooth Not Supported",
-        description: "Your browser does not support the Web Bluetooth API.",
-      });
-      return;
-    }
-
-    setIsVerifying(true);
+  const resetVerification = useCallback(() => {
     setIsVerified(false);
+    setSessionData(null);
+  }, []);
 
-    try {
-      const sessionRef = doc(db, "sessions", sessionId);
-      const sessionSnap = await getDoc(sessionRef);
-
-      if (!sessionSnap.exists() || !sessionSnap.data()?.bluetoothDeviceName) {
-        toast({
-          variant: "destructive",
-          title: "Verification Not Ready",
-          description: "The lecturer has not set a verification device for this session yet.",
-        });
-        setIsVerifying(false);
+  const handleSessionIdChange = useCallback(async (id: string) => {
+    resetVerification();
+    if (id.length < 6) { // Basic validation
+        setSessionData(null);
         return;
-      }
-
-      const lecturerDeviceName = sessionSnap.data()?.bluetoothDeviceName;
-
-      toast({ title: "Scanning...", description: `Looking for the lecturer's device. Please select it from the list.` });
-      
-      const device = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        // optionalServices: ['battery_service'] // Example service
-      });
-
-      if (!device.name) {
-        toast({
-          variant: "destructive",
-          title: "Device Name Unknown",
-          description: "The selected device does not have a public name. Please try another.",
-        });
-        setIsVerifying(false);
-        return;
-      }
-      
-      if (device.name === lecturerDeviceName) {
-        toast({
-          title: "Verified!",
-          description: "You are in range. You can now submit your attendance.",
-        });
-        setIsVerified(true);
-      } else {
-        toast({
-          variant: "destructive",
-          title: "Verification Failed",
-          description: `Found '${device.name}', but expected the lecturer's registered device.`,
-        });
-      }
-    } catch (error: any) {
-      console.error("Bluetooth verification failed:", error);
-      if (error.name === 'NotFoundError') {
-         toast({
-          variant: "destructive",
-          title: "Device Not Found",
-          description: "Scan cancelled. The lecturer's device was not selected.",
-        });
-      } else {
-        toast({
-          variant: "destructive",
-          title: "Verification Failed",
-          description: "Could not verify. Please ensure Bluetooth is on and you have granted permissions.",
-        });
-      }
-    } finally {
-      setIsVerifying(false);
     }
-  };
+    setIsLoadingSession(true);
+    try {
+        const sessionRef = doc(db, "sessions", id);
+        const sessionSnap = await getDoc(sessionRef);
+        if (sessionSnap.exists()) {
+            setSessionData(sessionSnap.data() as SessionData);
+        } else {
+            setSessionData(null);
+             toast({
+                variant: "destructive",
+                title: "Invalid Session",
+                description: "This session ID does not exist.",
+            });
+        }
+    } catch (error) {
+        console.error("Error fetching session data", error);
+        setSessionData(null);
+    } finally {
+        setIsLoadingSession(false);
+    }
+  }, [resetVerification, toast]);
 
 
-  const onSubmit: SubmitHandler<SessionValues> = async (data) => {
-    if (!isVerified) {
+  const onSubmit = async (data: SessionValues) => {
+    if (!isVerified || !sessionData) {
       toast({
         variant: "destructive",
         title: "Not Verified",
-        description: "Please verify your location using Bluetooth before submitting.",
+        description: "Please complete the verification step before submitting.",
       });
       return;
     }
 
     try {
-      const sessionRef = doc(db, "sessions", data.sessionId);
-      const sessionSnap = await getDoc(sessionRef);
-
-      if (!sessionSnap.exists()) {
-        toast({
-          variant: "destructive",
-          title: "Invalid Session ID",
-          description: "The session ID you entered does not exist. Please check and try again.",
-        });
-        return;
-      }
-
-      const attendanceRef = doc(collection(sessionRef, "attendees"), profile.studentId);
+      const attendanceRef = doc(collection(db, `sessions/${data.sessionId}/attendees`), profile.studentId);
       await setDoc(attendanceRef, {
         ...profile,
         timestamp: serverTimestamp(),
+        status: "present", // Initial status
       });
       
       toast({
         title: "Attendance Submitted!",
         description: `Welcome, ${profile.name}. Your attendance has been recorded.`,
       });
+      
+      // If location based, start monitoring
+      if(sessionData.verificationType === 'location') {
+        toast({ title: "Monitoring Started", description: "Please remain in the class location until the session ends." });
+      }
+
       form.reset();
-      setIsVerified(false);
+      resetVerification();
 
     } catch (error) {
       console.error("Error submitting attendance:", error);
       toast({
         variant: "destructive",
         title: "Submission Failed",
-        description: "An error occurred while submitting your attendance. Please try again.",
+        description: "An error occurred while submitting your attendance.",
       });
     }
   };
@@ -308,7 +263,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
       <CardHeader>
         <CardTitle>Join a Session</CardTitle>
         <CardDescription>
-          Welcome back, <span className="font-semibold">{profile.name}</span>! Enter the session ID and verify with Bluetooth.
+          Welcome back, <span className="font-semibold">{profile.name}</span>! Enter the session ID to get started.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -323,30 +278,35 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
                   <FormControl>
                     <Input placeholder="Enter session ID" {...field} onChange={(e) => {
                       field.onChange(e);
-                      setIsVerified(false);
+                      handleSessionIdChange(e.target.value);
                     }} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleBluetoothVerify}
-              disabled={isVerifying || !sessionId}
-              className="w-full"
-            >
-              {isVerifying ? (
-                <BluetoothSearching className="mr-2 h-4 w-4 animate-pulse" />
-              ) : isVerified ? (
-                <BluetoothConnected className="mr-2 h-4 w-4 text-green-500" />
-              ) : (
-                <Bluetooth className="mr-2 h-4 w-4" />
-              )}
-              {isVerified ? "Verified" : "Verify with Bluetooth"}
-            </Button>
-            <Button type="submit" disabled={isSubmitting || !isVerified} className="w-full">
+            {isLoadingSession && <div className="flex justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>}
+
+            {sessionData && verificationType === 'bluetooth' && (
+                <BluetoothVerifier 
+                    sessionId={sessionId} 
+                    sessionData={sessionData}
+                    onVerified={() => setIsVerified(true)}
+                    isVerified={isVerified}
+                />
+            )}
+
+            {sessionData && verificationType === 'location' && (
+                <LocationVerifier
+                    sessionId={sessionId}
+                    sessionData={sessionData}
+                    profile={profile}
+                    onVerified={() => setIsVerified(true)}
+                    isVerified={isVerified}
+                />
+            )}
+            
+            <Button type="submit" disabled={isSubmitting || !isVerified || !sessionData} className="w-full">
               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Submit Attendance
             </Button>
@@ -356,3 +316,179 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
     </Card>
   );
 }
+
+function BluetoothVerifier({ sessionId, sessionData, onVerified, isVerified }: { sessionId: string, sessionData: SessionData, onVerified: () => void, isVerified: boolean }) {
+    const [isVerifying, setIsVerifying] = useState(false);
+    const { toast } = useToast();
+
+    const handleBluetoothVerify = async () => {
+        if (!("bluetooth" in navigator)) {
+          toast({ variant: "destructive", title: "Bluetooth Not Supported", description: "Your browser does not support the Web Bluetooth API." });
+          return;
+        }
+    
+        setIsVerifying(true);
+    
+        try {
+          if (!sessionData.bluetoothDeviceName) {
+            toast({ variant: "destructive", title: "Verification Not Ready", description: "The lecturer has not set a verification device for this session yet." });
+            setIsVerifying(false);
+            return;
+          }
+    
+          const lecturerDeviceName = sessionData.bluetoothDeviceName;
+          toast({ title: "Scanning...", description: `Looking for the lecturer's device. Please select '${lecturerDeviceName}' from the list.` });
+          
+          const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+    
+          if (!device.name) {
+            toast({ variant: "destructive", title: "Device Name Unknown", description: "The selected device does not have a public name. Please try another." });
+            setIsVerifying(false);
+            return;
+          }
+          
+          if (device.name === lecturerDeviceName) {
+            toast({ title: "Verified!", description: "You are in range. You can now submit your attendance." });
+            onVerified();
+          } else {
+            toast({ variant: "destructive", title: "Verification Failed", description: `Found '${device.name}', but expected '${lecturerDeviceName}'.` });
+          }
+        } catch (error: any) {
+          console.error("Bluetooth verification failed:", error);
+          if (error.name === 'NotFoundError') {
+             toast({ variant: "destructive", title: "Device Not Found", description: "Scan cancelled. The lecturer's device was not selected." });
+          } else {
+            toast({ variant: "destructive", title: "Verification Failed", description: "Could not verify. Please ensure Bluetooth is on and you have granted permissions." });
+          }
+        } finally {
+          setIsVerifying(false);
+        }
+      };
+
+    return (
+        <Button type="button" variant="outline" onClick={handleBluetoothVerify} disabled={isVerifying || isVerified} className="w-full">
+            {isVerifying ? <BluetoothSearching className="mr-2 h-4 w-4 animate-pulse" /> : isVerified ? <BluetoothConnected className="mr-2 h-4 w-4 text-green-500" /> : <Bluetooth className="mr-2 h-4 w-4" />}
+            {isVerified ? "Verified" : "Verify with Bluetooth"}
+        </Button>
+    )
+}
+
+function LocationVerifier({ sessionId, sessionData, profile, onVerified, isVerified }: { sessionId: string, sessionData: SessionData, profile: StudentProfile, onVerified: () => void, isVerified: boolean }) {
+    const [isVerifying, setIsVerifying] = useState(false);
+    const { toast } = useToast();
+    const [locationWatchId, setLocationWatchId] = useState<number | null>(null);
+
+    const revokeAttendance = useCallback(async () => {
+        try {
+            const attendanceRef = doc(db, `sessions/${sessionId}/attendees`, profile.studentId);
+            await updateDoc(attendanceRef, { status: "revoked", statusReason: "Left class area" });
+            toast({ variant: "destructive", title: "Attendance Revoked", description: "You left the class area before the session ended." });
+        } catch (error) {
+            console.error("Error revoking attendance", error);
+        }
+    }, [sessionId, profile.studentId, toast]);
+
+    const stopLocationWatch = useCallback(() => {
+        if (locationWatchId !== null) {
+            navigator.geolocation.clearWatch(locationWatchId);
+            setLocationWatchId(null);
+        }
+    }, [locationWatchId]);
+
+    const handleLocationVerify = () => {
+        if (!("geolocation" in navigator)) {
+            toast({ variant: "destructive", title: "Location Not Supported", description: "Your browser does not support Geolocation." });
+            return;
+        }
+
+        if (!sessionData.location || !sessionData.startTime || !sessionData.endTime) {
+            toast({ variant: "destructive", title: "Session Not Ready", description: "The lecturer has not configured the location or time for this session." });
+            return;
+        }
+
+        setIsVerifying(true);
+        toast({ title: "Checking Location...", description: "Please wait while we verify your position." });
+        
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const studentLocation = {
+                    latitude: position.coords.latitude,
+                    longitude: position.coords.longitude,
+                };
+                
+                const distance = getDistance(studentLocation, sessionData.location!);
+                
+                if (distance <= (sessionData.locationRadius || 50)) {
+                    toast({ title: "Verified!", description: "You are in the class location. You can now submit." });
+                    onVerified();
+                } else {
+                    toast({ variant: "destructive", title: "Verification Failed", description: `You are ${distance} meters away. You must be within ${sessionData.locationRadius || 50} meters of the class.` });
+                }
+                setIsVerifying(false);
+            },
+            (error) => {
+                console.error("Geolocation error:", error);
+                toast({ variant: "destructive", title: "Location Error", description: "Could not get your location. Please ensure you have granted permissions." });
+                setIsVerifying(false);
+            },
+            { enableHighAccuracy: true }
+        );
+    };
+
+    // Effect to monitor location after submission
+    useEffect(() => {
+        if (isVerified) {
+            const watchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    const studentLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+                    const distance = getDistance(studentLocation, sessionData.location!);
+                    const now = new Date();
+                    const endTime = new Date(sessionData.endTime!.seconds * 1000);
+
+                    if (now > endTime) {
+                        toast({ title: "Session Ended", description: "You can now leave the area." });
+                        stopLocationWatch();
+                        return;
+                    }
+
+                    if (distance > (sessionData.locationRadius || 50)) {
+                        revokeAttendance();
+                        stopLocationWatch();
+                    }
+                },
+                (error) => {
+                    console.error("Location tracking error:", error);
+                    toast({ variant: "destructive", title: "Location Tracking Failed", description: "Lost your location. Attendance may be revoked." });
+                    revokeAttendance();
+                    stopLocationWatch();
+                },
+                { enableHighAccuracy: true }
+            );
+            setLocationWatchId(watchId);
+        }
+
+        // Cleanup on unmount or if verification status changes
+        return () => {
+            stopLocationWatch();
+        };
+    }, [isVerified, sessionData, revokeAttendance, stopLocationWatch, toast]);
+
+
+    if(isVerified && sessionData?.endTime) {
+        return (
+            <div className="flex items-center gap-2 text-sm text-green-600 p-3 rounded-md bg-green-50 border border-green-200">
+                <LocateFixed className="h-5 w-5 animate-pulse" />
+                <span>Verified! Monitoring location until {new Date(sessionData.endTime.seconds * 1000).toLocaleTimeString()}.</span>
+            </div>
+        )
+    }
+
+
+    return (
+        <Button type="button" variant="outline" onClick={handleLocationVerify} disabled={isVerifying || isVerified} className="w-full">
+            {isVerifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : isVerified ? <CheckCircle2 className="mr-2 h-4 w-4 text-green-500" /> : <MapPin className="mr-2 h-4 w-4" />}
+            {isVerified ? "Verified" : "Verify with Location"}
+        </Button>
+    )
+}
+

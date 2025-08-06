@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useAuth } from "@/app/providers";
@@ -11,13 +12,27 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import Link from "next/link";
-
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+  DialogClose,
+} from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 
 interface Session {
   id: string;
   createdAt: { seconds: number; nanoseconds: number } | null;
   attendeeCount: number;
+  verificationType: "bluetooth" | "location";
 }
+
+type VerificationType = "bluetooth" | "location";
 
 function Header() {
   const router = useRouter();
@@ -44,11 +59,99 @@ function Header() {
   );
 }
 
+function CreateSessionDialog({ user, onSessionCreated }: { user: any, onSessionCreated: (id: string) => void }) {
+    const [isOpen, setIsOpen] = useState(false);
+    const [isCreating, setIsCreating] = useState(false);
+    const [verificationType, setVerificationType] = useState<VerificationType>("bluetooth");
+    const { toast } = useToast();
+  
+    const createSession = async () => {
+      if (!user) {
+        toast({
+          variant: "destructive",
+          title: "Not Logged In",
+          description: "You must be logged in to create a session.",
+        });
+        return;
+      }
+      setIsCreating(true);
+      try {
+        const docRef = await addDoc(collection(db, "sessions"), {
+          lecturerId: user.uid,
+          createdAt: serverTimestamp(),
+          verificationType: verificationType,
+          // Initialize fields based on type
+          ...(verificationType === 'bluetooth' && { bluetoothDeviceName: null }),
+          ...(verificationType === 'location' && { 
+              location: null, 
+              locationRadius: 50, // default 50 meters
+              startTime: null,
+              endTime: null,
+          }),
+        });
+        toast({ title: "Session Created!", description: `Redirecting to session page...` });
+        onSessionCreated(docRef.id);
+        setIsOpen(false);
+      } catch (error) {
+        console.error("Error creating session:", error);
+        toast({
+          variant: "destructive",
+          title: "Creation Failed",
+          description: "Could not create a new session. Please try again.",
+        });
+      } finally {
+        setIsCreating(false);
+      }
+    };
+  
+    return (
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogTrigger asChild>
+          <Button>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Create New Session
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Create New Session</DialogTitle>
+            <DialogDescription>
+              Choose the verification method for this attendance session.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+             <RadioGroup defaultValue="bluetooth" value={verificationType} onValueChange={(v) => setVerificationType(v as VerificationType)}>
+                <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="bluetooth" id="r-bt" />
+                    <Label htmlFor="r-bt">Bluetooth Verification</Label>
+                </div>
+                 <p className="text-sm text-muted-foreground pl-6">Students verify they are nearby by finding your designated Bluetooth device.</p>
+                <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="location" id="r-loc" />
+                    <Label htmlFor="r-loc">Location-based Verification</Label>
+                </div>
+                 <p className="text-sm text-muted-foreground pl-6">Students must be within a specific radius of the class location for the duration of the lesson.</p>
+            </RadioGroup>
+          </div>
+          <DialogFooter>
+             <DialogClose asChild>
+                <Button variant="ghost">Cancel</Button>
+            </DialogClose>
+            <Button onClick={createSession} disabled={isCreating}>
+              {isCreating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Create Session
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+
 export default function LecturerDashboard() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
-  const [isCreating, setIsCreating] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(true);
 
@@ -88,35 +191,9 @@ export default function LecturerDashboard() {
     }
   }, [user, fetchSessions]);
   
-  const createSession = async () => {
-    if (!user) {
-      toast({
-        variant: "destructive",
-        title: "Not Logged In",
-        description: "You must be logged in to create a session.",
-      });
-      return;
-    }
-    setIsCreating(true);
-    try {
-      const docRef = await addDoc(collection(db, "sessions"), {
-        lecturerId: user.uid,
-        createdAt: serverTimestamp(),
-        bluetoothDeviceName: null, // Initialize bluetooth device name
-      });
-      toast({ title: "Session Created!", description: `Redirecting to session page...` });
-      router.push(`/session/${docRef.id}`);
-    } catch (error) {
-      console.error("Error creating session:", error);
-      toast({
-        variant: "destructive",
-        title: "Creation Failed",
-        description: "Could not create a new session. Please try again.",
-      });
-    } finally {
-      setIsCreating(false);
-    }
-  };
+  const handleSessionCreated = (id: string) => {
+    router.push(`/session/${id}`);
+  }
 
   if (authLoading) {
     return (
@@ -136,14 +213,7 @@ export default function LecturerDashboard() {
               <h2 className="text-2xl font-bold tracking-tight">Your Sessions</h2>
               <p className="text-muted-foreground">View your past sessions or create a new one.</p>
             </div>
-            <Button onClick={createSession} disabled={isCreating}>
-              {isCreating ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <PlusCircle className="mr-2 h-4 w-4" />
-              )}
-              Create New Session
-            </Button>
+            {user && <CreateSessionDialog user={user} onSessionCreated={handleSessionCreated} />}
           </div>
           
           <div className="mt-8">
@@ -162,12 +232,15 @@ export default function LecturerDashboard() {
                           Session ID: <span className="font-mono text-primary">{session.id}</span>
                         </p>
                         {session.createdAt ? (
-                          <p className="text-sm text-muted-foreground">
+                           <p className="text-sm text-muted-foreground">
                             Created on {format(new Date(session.createdAt.seconds * 1000), "PPP")}
                           </p>
                         ) : (
                            <p className="text-sm text-muted-foreground">Creating...</p>
                         )}
+                        <p className="text-sm text-muted-foreground">
+                            Verification: <span className="font-semibold capitalize">{session.verificationType || 'Bluetooth'}</span>
+                        </p>
                         <p className="text-sm text-muted-foreground">
                           {session.attendeeCount} attendee(s)
                         </p>
@@ -193,3 +266,4 @@ export default function LecturerDashboard() {
     </div>
   );
 }
+
