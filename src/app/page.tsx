@@ -206,12 +206,23 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
 
       const lecturerDeviceName = sessionSnap.data()?.bluetoothDeviceName;
 
-      toast({ title: "Scanning...", description: `Looking for lecturer's device: ${lecturerDeviceName}` });
+      toast({ title: "Scanning...", description: `Looking for the lecturer's device. Please select it from the list.` });
       
       const device = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
+        // optionalServices: ['battery_service'] // Example service
       });
 
+      if (!device.name) {
+        toast({
+          variant: "destructive",
+          title: "Device Name Unknown",
+          description: "The selected device does not have a public name. Please try another.",
+        });
+        setIsVerifying(false);
+        return;
+      }
+      
       if (device.name === lecturerDeviceName) {
         toast({
           title: "Verified!",
@@ -222,7 +233,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
         toast({
           variant: "destructive",
           title: "Verification Failed",
-          description: `Found '${device.name || "Unnamed Device"}', but expected '${lecturerDeviceName}'.`,
+          description: `Found '${device.name}', but expected the lecturer's registered device.`,
         });
       }
     } catch (error: any) {
@@ -231,7 +242,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
          toast({
           variant: "destructive",
           title: "Device Not Found",
-          description: "Scan complete. The lecturer's device was not found.",
+          description: "Scan cancelled. The lecturer's device was not selected.",
         });
       } else {
         toast({

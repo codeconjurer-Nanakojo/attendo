@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers";
 import { db } from "@/lib/firebase";
-import { collection, doc, onSnapshot, query, orderBy, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, orderBy, updateDoc } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Loader2, ArrowLeft, Users, ClipboardCopy, RadioTower, CheckCircle2 } from "lucide-react";
 import { format } from "date-fns";
+import Link from "next/link";
 
 interface Attendee {
   id: string;
@@ -36,7 +37,12 @@ export default function SessionPage() {
   const [isSettingDevice, setIsSettingDevice] = useState(false);
 
   useEffect(() => {
-    if (!user || !sessionId) return;
+    if (authLoading) return;
+    if (!user) {
+        router.push("/lecturer/login");
+        return;
+    }
+    if (!sessionId) return;
     
     // Subscribe to session data
     const sessionRef = doc(db, "sessions", sessionId);
@@ -47,6 +53,7 @@ export default function SessionPage() {
             toast({ variant: "destructive", title: "Error", description: "Session not found." });
             router.push("/lecturer");
         }
+        setIsLoading(false);
     });
 
     // Subscribe to attendees
@@ -61,7 +68,6 @@ export default function SessionPage() {
           ...doc.data(),
         })) as Attendee[];
         setAttendees(attendeesData);
-        setIsLoading(false);
       }, 
       (error) => {
         console.error("Error fetching attendees:", error);
@@ -70,7 +76,6 @@ export default function SessionPage() {
           title: "Error",
           description: "Could not fetch attendance data.",
         });
-        setIsLoading(false);
       }
     );
 
@@ -78,7 +83,7 @@ export default function SessionPage() {
         unsubSession();
         unsubAttendees();
     };
-  }, [user, sessionId, router, toast]);
+  }, [user, sessionId, router, toast, authLoading]);
 
   const copySessionId = () => {
     navigator.clipboard.writeText(sessionId);
@@ -96,13 +101,18 @@ export default function SessionPage() {
     }
     setIsSettingDevice(true);
     try {
-        toast({ title: "Please select your device", description: "Choose a device to act as the attendance beacon." });
+        toast({ title: "Select your device", description: "Choose a device to act as the attendance beacon. It must have a public name." });
+        
         const device = await navigator.bluetooth.requestDevice({
-            acceptAllDevices: true,
+            acceptAllDevices: true
         });
 
         if (!device.name) {
-            toast({ variant: "destructive", title: "Device has no name", description: "Please select a device with a public name." });
+            toast({ 
+              variant: "destructive", 
+              title: "Device Has No Name", 
+              description: "The selected device does not have a public name, so students won't be able to identify it. Please choose another device (e.g., a wireless headset or mouse)." 
+            });
             setIsSettingDevice(false);
             return;
         }
@@ -113,9 +123,13 @@ export default function SessionPage() {
         });
         toast({ title: "Device Set!", description: `Set '${device.name}' as the verification device.` });
 
-    } catch(error) {
+    } catch(error: any) {
         console.error("Failed to set bluetooth device", error);
-        toast({ variant: "destructive", title: "Operation Cancelled", description: "You did not select a device." });
+        if (error.name === 'NotFoundError') {
+             toast({ variant: "destructive", title: "Operation Cancelled", description: "You did not select a device." });
+        } else {
+            toast({ variant: "destructive", title: "Error", description: "Could not set up Bluetooth device. Please ensure it's on and discoverable." });
+        }
     } finally {
         setIsSettingDevice(false);
     }
@@ -133,9 +147,9 @@ export default function SessionPage() {
     <div className="min-h-screen bg-background">
       <header className="flex h-16 items-center border-b bg-card px-4 md:px-6">
         <Button variant="outline" size="icon" asChild>
-          <a href="/lecturer">
+          <Link href="/lecturer">
             <ArrowLeft className="h-4 w-4" />
-          </a>
+          </Link>
         </Button>
         <div className="mx-auto">
           <h1 className="text-xl font-bold text-foreground">Session Details</h1>
@@ -148,7 +162,7 @@ export default function SessionPage() {
           <Card className="mb-8">
             <CardHeader>
               <CardTitle>Session is Live</CardTitle>
-              <CardDescription>Share the Session ID with your students. Then set up Bluetooth verification.</CardDescription>
+              <CardDescription>Share the Session ID with your students, then set up Bluetooth verification.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between rounded-md bg-background p-4 border">
