@@ -9,10 +9,10 @@ import { useForm, type SubmitHandler } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { doc, getDoc, setDoc, serverTimestamp, collection, updateDoc, deleteDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp, collection, updateDoc, deleteDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, BookUser, LogIn, Bluetooth, BluetoothConnected, BluetoothSearching, MapPin, LocateFixed, Ban } from "lucide-react";
+import { Loader2, BookUser, LogIn, Bluetooth, BluetoothConnected, BluetoothSearching, MapPin, LocateFixed, Ban, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { getDistance } from "geolib";
 
@@ -40,8 +40,8 @@ interface SessionData {
   bluetoothDeviceName?: string;
   location?: { latitude: number; longitude: number };
   locationRadius?: number;
-  startTime?: { seconds: number; nanoseconds: number };
-  endTime?: { seconds: number; nanoseconds: number };
+  startTime?: Timestamp;
+  endTime?: Timestamp;
 }
 
 export default function StudentPage() {
@@ -185,7 +185,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
 
   const resetVerification = useCallback(() => {
     setIsVerified(false);
-    setSessionData(null);
+    // setSessionData(null); // Keep session data to avoid re-fetch
   }, []);
 
   const handleSessionIdChange = useCallback(async (id: string) => {
@@ -245,8 +245,10 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
         toast({ title: "Monitoring Started", description: "Please remain in the class location until the session ends." });
       }
 
-      form.reset();
-      resetVerification();
+      // Don't reset the whole form, just the session ID field,
+      // and keep the verification active for location tracking.
+      // form.reset(); 
+      // resetVerification(); // this is handled by the location verifier effect now
 
     } catch (error) {
       console.error("Error submitting attendance:", error);
@@ -337,7 +339,7 @@ function BluetoothVerifier({ sessionId, sessionData, onVerified, isVerified }: {
           }
     
           const lecturerDeviceName = sessionData.bluetoothDeviceName;
-          toast({ title: "Scanning...", description: `Looking for the lecturer's device. Please select '${lecturerDeviceName}' from the list.` });
+          toast({ title: "Scanning...", description: `Please find and select '${lecturerDeviceName}' from the list of available devices.` });
           
           const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
     
@@ -356,9 +358,9 @@ function BluetoothVerifier({ sessionId, sessionData, onVerified, isVerified }: {
         } catch (error: any) {
           console.error("Bluetooth verification failed:", error);
           if (error.name === 'NotFoundError') {
-             toast({ variant: "destructive", title: "Device Not Found", description: "Scan cancelled. The lecturer's device was not selected." });
+             toast({ variant: "destructive", title: "Scan Cancelled", description: "You did not select a device from the list." });
           } else {
-            toast({ variant: "destructive", title: "Verification Failed", description: "Could not verify. Please ensure Bluetooth is on and you have granted permissions." });
+            toast({ variant: "destructive", title: "Verification Error", description: "Could not verify. Please ensure Bluetooth is on and you have granted permissions." });
           }
         } finally {
           setIsVerifying(false);
@@ -406,6 +408,21 @@ function LocationVerifier({ sessionId, sessionData, profile, onVerified, isVerif
             return;
         }
 
+        const now = new Date();
+        const startTime = sessionData.startTime.toDate();
+        const endTime = sessionData.endTime.toDate();
+
+        if (now < startTime) {
+             toast({ variant: "destructive", title: "Session Not Started", description: `This session starts at ${startTime.toLocaleTimeString()}.` });
+             return;
+        }
+
+        if (now > endTime) {
+            toast({ variant: "destructive", title: "Session Has Ended", description: "You can no longer join this session." });
+            return;
+        }
+
+
         setIsVerifying(true);
         toast({ title: "Checking Location...", description: "Please wait while we verify your position." });
         
@@ -437,13 +454,14 @@ function LocationVerifier({ sessionId, sessionData, profile, onVerified, isVerif
 
     // Effect to monitor location after submission
     useEffect(() => {
-        if (isVerified) {
+        // Only start watching if verification is complete and session times are set.
+        if (isVerified && sessionData?.location && sessionData?.endTime) {
             const watchId = navigator.geolocation.watchPosition(
                 (position) => {
                     const studentLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude };
                     const distance = getDistance(studentLocation, sessionData.location!);
                     const now = new Date();
-                    const endTime = new Date(sessionData.endTime!.seconds * 1000);
+                    const endTime = sessionData.endTime!.toDate();
 
                     if (now > endTime) {
                         toast({ title: "Session Ended", description: "You can now leave the area." });
@@ -478,7 +496,7 @@ function LocationVerifier({ sessionId, sessionData, profile, onVerified, isVerif
         return (
             <div className="flex items-center gap-2 text-sm text-green-600 p-3 rounded-md bg-green-50 border border-green-200">
                 <LocateFixed className="h-5 w-5 animate-pulse" />
-                <span>Verified! Monitoring location until {new Date(sessionData.endTime.seconds * 1000).toLocaleTimeString()}.</span>
+                <span>Verified! Monitoring location until {sessionData.endTime.toDate().toLocaleTimeString()}.</span>
             </div>
         )
     }
@@ -492,3 +510,4 @@ function LocationVerifier({ sessionId, sessionData, profile, onVerified, isVerif
     )
 }
 
+    
