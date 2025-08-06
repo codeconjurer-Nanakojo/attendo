@@ -12,6 +12,7 @@ import { doc, getDoc, setDoc, serverTimestamp, collection } from "firebase/fires
 import { db } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, BookUser, LogIn, Bluetooth, BluetoothConnected, BluetoothSearching } from "lucide-react";
+import Link from "next/link";
 
 // Schemas
 const profileSchema = z.object({
@@ -86,10 +87,10 @@ function Header() {
         <h1 className="text-xl font-bold text-foreground">AttendoWeb</h1>
       </div>
        <Button asChild variant="outline">
-        <a href="/lecturer/login">
+        <Link href="/lecturer/login">
           Lecturer Login
           <LogIn className="ml-2 h-4 w-4" />
-        </a>
+        </Link>
       </Button>
     </header>
   );

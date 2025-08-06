@@ -88,7 +88,14 @@ export default function LecturerDashboard() {
   }, [user, fetchSessions]);
   
   const createSession = async () => {
-    if (!user) return;
+    if (!user) {
+      toast({
+        variant: "destructive",
+        title: "Not Logged In",
+        description: "You must be logged in to create a session.",
+      });
+      return;
+    }
     setIsCreating(true);
     try {
       const docRef = await addDoc(collection(db, "sessions"), {
@@ -103,11 +110,10 @@ export default function LecturerDashboard() {
       toast({
         variant: "destructive",
         title: "Creation Failed",
-        description: "Could not create a new session.",
+        description: "Could not create a new session. Please try again.",
       });
       setIsCreating(false);
     }
-    // No finally block needed here for isCreating, as it's handled on error or redirect.
   };
 
   if (authLoading) {
@@ -165,9 +171,9 @@ export default function LecturerDashboard() {
                         </p>
                       </div>
                       <Button asChild variant="ghost" size="icon">
-                        <a href={`/session/${session.id}`}>
+                        <Link href={`/session/${session.id}`}>
                           <ArrowRight className="h-5 w-5" />
-                        </a>
+                        </Link>
                       </Button>
                     </CardContent>
                   </Card>
