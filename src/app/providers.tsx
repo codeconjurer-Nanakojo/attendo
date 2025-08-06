@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import type { ReactNode } from 'react';
 import { createContext, useContext, useEffect, useState, useLayoutEffect } from 'react';
@@ -31,16 +31,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (loading) return;
 
-    const isLecturerPage = pathname.startsWith('/lecturer') || pathname.startsWith('/session');
-    const isLoginPage = pathname === '/lecturer/login';
+    const isLecturerArea = pathname.startsWith('/lecturer') || pathname.startsWith('/session');
+    const isPublicLecturerPage = pathname === '/lecturer/login' || pathname === '/lecturer/signup';
 
-    if (isLecturerPage && !user && !isLoginPage) {
+    // If in a protected lecturer area, not logged in, and not on a public page, redirect to login
+    if (isLecturerArea && !user && !isPublicLecturerPage) {
       router.push('/lecturer/login');
     }
-    if (isLoginPage && user) {
+    // If on a public lecturer page but already logged in, redirect to dashboard
+    if (isPublicLecturerPage && user) {
       router.push('/lecturer');
     }
   }, [user, loading, pathname, router]);
+
 
   return (
     <AuthContext.Provider value={{ user, loading }}>
