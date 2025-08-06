@@ -10,6 +10,7 @@ import { PlusCircle, Loader2, LogOut, ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
 import { format } from "date-fns";
+import Link from "next/link";
 
 
 interface Session {
@@ -112,6 +113,7 @@ export default function LecturerDashboard() {
         title: "Creation Failed",
         description: "Could not create a new session. Please try again.",
       });
+    } finally {
       setIsCreating(false);
     }
   };
