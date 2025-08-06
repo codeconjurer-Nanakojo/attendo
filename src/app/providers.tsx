@@ -34,11 +34,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isLecturerArea = pathname.startsWith('/lecturer') || pathname.startsWith('/session');
     const isPublicLecturerPage = pathname === '/lecturer/login' || pathname === '/lecturer/signup';
 
+    // If user is not logged in and is trying to access a protected page, redirect to login
     if (isLecturerArea && !user && !isPublicLecturerPage) {
       router.push('/lecturer/login');
     }
     
-    if (isPublicLecturerPage && user) {
+    // If user is logged in and is on a public page (login/signup), redirect to dashboard
+    if (user && isPublicLecturerPage) {
       router.push('/lecturer');
     }
   }, [user, loading, pathname, router]);
