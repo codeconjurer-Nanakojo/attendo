@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/app/providers";
 import { db } from "@/lib/firebase";
-import { collection, doc, onSnapshot, query, orderBy } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, orderBy, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Loader2, ArrowLeft, Users, ClipboardCopy } from "lucide-react";
+import { Loader2, ArrowLeft, Users, ClipboardCopy, RadioTower, CheckCircle2 } from "lucide-react";
 import { format } from "date-fns";
 
 interface Attendee {
@@ -19,25 +19,42 @@ interface Attendee {
   timestamp: { seconds: number; nanoseconds: number } | null;
 }
 
+interface SessionData {
+    bluetoothDeviceName: string | null;
+}
+
 export default function SessionPage() {
-  const { id: sessionId } = useParams();
+  const { id } = useParams();
+  const sessionId = id as string;
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
 
   const [attendees, setAttendees] = useState<Attendee[]>([]);
+  const [sessionData, setSessionData] = useState<SessionData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSettingDevice, setIsSettingDevice] = useState(false);
 
   useEffect(() => {
     if (!user || !sessionId) return;
     
-    const sessionRef = doc(db, "sessions", sessionId as string);
+    // Subscribe to session data
+    const sessionRef = doc(db, "sessions", sessionId);
+    const unsubSession = onSnapshot(sessionRef, (doc) => {
+        if (doc.exists()) {
+            setSessionData(doc.data() as SessionData);
+        } else {
+            toast({ variant: "destructive", title: "Error", description: "Session not found." });
+            router.push("/lecturer");
+        }
+    });
+
+    // Subscribe to attendees
     const attendeesQuery = query(
       collection(sessionRef, "attendees"),
       orderBy("timestamp", "desc")
     );
-
-    const unsubscribe = onSnapshot(attendeesQuery, 
+    const unsubAttendees = onSnapshot(attendeesQuery, 
       (snapshot) => {
         const attendeesData = snapshot.docs.map(doc => ({
           id: doc.id,
@@ -51,22 +68,59 @@ export default function SessionPage() {
         toast({
           variant: "destructive",
           title: "Error",
-          description: "Could not fetch attendance data. You may not have access to this session.",
+          description: "Could not fetch attendance data.",
         });
-        router.push("/lecturer");
+        setIsLoading(false);
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+        unsubSession();
+        unsubAttendees();
+    };
   }, [user, sessionId, router, toast]);
 
   const copySessionId = () => {
-    if (typeof sessionId === 'string') {
-        navigator.clipboard.writeText(sessionId);
-        toast({ title: "Copied!", description: "Session ID copied to clipboard." });
-    }
+    navigator.clipboard.writeText(sessionId);
+    toast({ title: "Copied!", description: "Session ID copied to clipboard." });
   };
   
+  const setVerificationDevice = async () => {
+     if (!("bluetooth" in navigator)) {
+      toast({
+        variant: "destructive",
+        title: "Bluetooth Not Supported",
+        description: "Your browser does not support the Web Bluetooth API.",
+      });
+      return;
+    }
+    setIsSettingDevice(true);
+    try {
+        toast({ title: "Please select your device", description: "Choose a device to act as the attendance beacon." });
+        const device = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true,
+        });
+
+        if (!device.name) {
+            toast({ variant: "destructive", title: "Device has no name", description: "Please select a device with a public name." });
+            setIsSettingDevice(false);
+            return;
+        }
+
+        const sessionRef = doc(db, "sessions", sessionId);
+        await updateDoc(sessionRef, {
+            bluetoothDeviceName: device.name,
+        });
+        toast({ title: "Device Set!", description: `Set '${device.name}' as the verification device.` });
+
+    } catch(error) {
+        console.error("Failed to set bluetooth device", error);
+        toast({ variant: "destructive", title: "Operation Cancelled", description: "You did not select a device." });
+    } finally {
+        setIsSettingDevice(false);
+    }
+  }
+
   if (authLoading || isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -91,18 +145,29 @@ export default function SessionPage() {
 
       <main className="p-4 md:p-8">
         <div className="mx-auto max-w-4xl">
-          <Card className="mb-8 bg-accent/20 border-accent">
+          <Card className="mb-8">
             <CardHeader>
               <CardTitle>Session is Live</CardTitle>
-              <CardDescription>Share this ID with your students to join.</CardDescription>
+              <CardDescription>Share the Session ID with your students. Then set up Bluetooth verification.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between rounded-md bg-background p-4">
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between rounded-md bg-background p-4 border">
                 <span className="font-mono text-lg md:text-2xl text-primary">{sessionId}</span>
                 <Button variant="ghost" size="icon" onClick={copySessionId}>
                   <ClipboardCopy className="h-6 w-6" />
                 </Button>
               </div>
+               {sessionData?.bluetoothDeviceName ? (
+                <div className="flex items-center gap-2 text-sm text-green-600 p-3 rounded-md bg-green-50 border border-green-200">
+                    <CheckCircle2 className="h-5 w-5" />
+                    <span>Verification device set: <span className="font-semibold">{sessionData.bluetoothDeviceName}</span></span>
+                </div>
+               ) : (
+                <Button onClick={setVerificationDevice} disabled={isSettingDevice} className="w-full">
+                    {isSettingDevice ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <RadioTower className="mr-2 h-4 w-4" />}
+                    Set Bluetooth Verification Device
+                </Button>
+               )}
             </CardContent>
           </Card>
 

@@ -161,12 +161,22 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
     defaultValues: { sessionId: "" },
   });
 
-  const { isSubmitting } = form.formState;
+  const { isSubmitting, watch } = form.formState;
+  const sessionId = watch("sessionId");
 
   const [isVerifying, setIsVerifying] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
 
   const handleBluetoothVerify = async () => {
+    if (!sessionId) {
+      toast({
+        variant: "destructive",
+        title: "Session ID Required",
+        description: "Please enter a Session ID before verifying.",
+      });
+      return;
+    }
+
     if (!("bluetooth" in navigator)) {
       toast({
         variant: "destructive",
@@ -175,29 +185,60 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
       });
       return;
     }
+
     setIsVerifying(true);
+    setIsVerified(false);
+
     try {
-      // In a real app, the service UUID would be a standard one,
-      // and the lecturer's device would act as a BLE peripheral.
-      // Since web apps can only be a central, we scan for a common device
-      // like a heart rate monitor to simulate finding the lecturer's "beacon".
-      await navigator.bluetooth.requestDevice({
-        filters: [{ services: ["heart_rate"] }],
-        optionalServices: [],
+      const sessionRef = doc(db, "sessions", sessionId);
+      const sessionSnap = await getDoc(sessionRef);
+
+      if (!sessionSnap.exists() || !sessionSnap.data()?.bluetoothDeviceName) {
+        toast({
+          variant: "destructive",
+          title: "Verification Not Ready",
+          description: "The lecturer has not set a verification device for this session yet.",
+        });
+        setIsVerifying(false);
+        return;
+      }
+
+      const lecturerDeviceName = sessionSnap.data()?.bluetoothDeviceName;
+
+      toast({ title: "Scanning...", description: `Looking for lecturer's device: ${lecturerDeviceName}` });
+      
+      const device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
       });
-      toast({
-        title: "Verified!",
-        description: "You are in range. You can now submit your attendance.",
-      });
-      setIsVerified(true);
-    } catch (error) {
+
+      if (device.name === lecturerDeviceName) {
+        toast({
+          title: "Verified!",
+          description: "You are in range. You can now submit your attendance.",
+        });
+        setIsVerified(true);
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Verification Failed",
+          description: `Found '${device.name || "Unnamed Device"}', but expected '${lecturerDeviceName}'.`,
+        });
+      }
+    } catch (error: any) {
       console.error("Bluetooth verification failed:", error);
-      toast({
-        variant: "destructive",
-        title: "Verification Failed",
-        description: "Could not find the lecturer's device. Please try again.",
-      });
-      setIsVerified(false);
+      if (error.name === 'NotFoundError') {
+         toast({
+          variant: "destructive",
+          title: "Device Not Found",
+          description: "Scan complete. The lecturer's device was not found.",
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Verification Failed",
+          description: "Could not verify. Please ensure Bluetooth is on and you have granted permissions.",
+        });
+      }
     } finally {
       setIsVerifying(false);
     }
@@ -255,7 +296,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
       <CardHeader>
         <CardTitle>Join a Session</CardTitle>
         <CardDescription>
-          Welcome back, <span className="font-semibold">{profile.name}</span>! Enter the session ID provided by your lecturer.
+          Welcome back, <span className="font-semibold">{profile.name}</span>! Enter the session ID and verify with Bluetooth.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -268,7 +309,10 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
                 <FormItem>
                   <FormLabel>Session ID</FormLabel>
                   <FormControl>
-                    <Input placeholder="Enter session ID" {...field} />
+                    <Input placeholder="Enter session ID" {...field} onChange={(e) => {
+                      field.onChange(e);
+                      setIsVerified(false);
+                    }} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -278,7 +322,7 @@ function JoinSessionForm({ profile }: { profile: StudentProfile }) {
               type="button"
               variant="outline"
               onClick={handleBluetoothVerify}
-              disabled={isVerifying}
+              disabled={isVerifying || !sessionId}
               className="w-full"
             >
               {isVerifying ? (

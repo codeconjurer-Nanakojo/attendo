@@ -94,8 +94,9 @@ export default function LecturerDashboard() {
       const docRef = await addDoc(collection(db, "sessions"), {
         lecturerId: user.uid,
         createdAt: serverTimestamp(),
+        bluetoothDeviceName: null, // Initialize bluetooth device name
       });
-      toast({ title: "Session Created!", description: `Session ID: ${docRef.id}` });
+      toast({ title: "Session Created!", description: `Redirecting to session page...` });
       router.push(`/session/${docRef.id}`);
     } catch (error) {
       console.error("Error creating session:", error);
@@ -104,9 +105,9 @@ export default function LecturerDashboard() {
         title: "Creation Failed",
         description: "Could not create a new session.",
       });
-    } finally {
       setIsCreating(false);
     }
+    // No finally block needed here for isCreating, as it's handled on error or redirect.
   };
 
   if (authLoading) {
